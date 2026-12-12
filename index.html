@@ -156,7 +156,7 @@
 <div id="toast"><span id="tmsg"></span><span><button id="tedit">Ajustar</button><button id="tundo">Desfazer</button></span></div>
 
 <script>
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const KEY = 'holter-bwo04117';
 const START = new Date(2026,11,12,9,36);
 const RETIRADA = new Date(2026,11,13,9,0);
@@ -205,6 +205,7 @@ let lastSnapshot=null,lastId=null;
 function snapshot(){lastSnapshot=JSON.stringify(db)}
 function add(atividade,opts={}){
   snapshot();
+  if(opts.endAll)endAll(opts.inicio||nowISO());
   const e={id:uid(),inicio:opts.inicio||nowISO(),fim:opts.fim||null,atividade,horario:opts.horario||null,sintoma:opts.sintoma||'',tipo:opts.tipo||null};
   db.entries.push(e);save();render();toast(`${hm(e.inicio)} · ${atividade}`,e.id);return e;
 }
@@ -257,19 +258,19 @@ const ESTADOS=[
   ['outro','✏️','Outra posição…'],
 ];
 function endEstado(when){const r=findRun('estado');if(r)r.fim=when;return r}
+// Qualquer atividade nova encerra a que estiver em andamento (remédio e sintoma não encerram nada).
+function endAll(when){db.entries.forEach(x=>{if(x.tipo&&!x.fim)x.fim=when})}
 function startEstado(nome){
   const t=nowISO(),r=findRun('estado');
   if(r&&r.atividade===nome){snapshot();r.fim=t;save();render();toast(`${hm(t)} · Fim: ${nome}${nome===DORMINDO?' (acordou)':''}`,r.id);return}
-  snapshot();endEstado(t);
-  // começar uma posição encerra caminhada/escada que ficou aberta
-  db.entries.forEach(x=>{if(!x.fim&&['caminhada','escsub','escdesc'].includes(x.tipo))x.fim=t});
+  snapshot();endAll(t);
   const e={id:uid(),inicio:t,fim:null,atividade:nome,horario:null,sintoma:'',tipo:'estado'};
   db.entries.push(e);save();render();
   toast(nome==='Tomando banho'?`${hm(t)} · Banho: só da cintura para baixo!`:`${hm(t)} · ${nome}`,e.id);
 }
 // Movimento (caminhada, escadas, carro) encerra a posição atual.
 function startMov(atividade,tipo){
-  const t=nowISO();snapshot();endEstado(t);
+  const t=nowISO();snapshot();endAll(t);
   const e={id:uid(),inicio:t,fim:null,atividade,horario:null,sintoma:'',tipo};
   db.entries.push(e);save();render();toast(`${hm(t)} · ${atividade}`,e.id);
 }
@@ -285,8 +286,8 @@ const ACTIONS={
   caminhada(){const r=findRun('caminhada');if(r)return stop(r);startMov('Caminhada','caminhada')},
   escsub(){const r=findRun('escsub');if(r)return stop(r);startMov('Subindo escadas','escsub')},
   escdesc(){const r=findRun('escdesc');if(r)return stop(r);startMov('Descendo escadas','escdesc')},
-  elesub(){add('Subindo de elevador')},
-  eledesc(){add('Descendo de elevador')},
+  elesub(){add('Subindo de elevador',{endAll:true})},
+  eledesc(){add('Descendo de elevador',{endAll:true})},
   async carro(){
     const r=findRun('carro');
     if(r){stop(r);const l=await pick('Chegou onde?',[...db.locais,'Não lançar chegada'],{other:true});if(l&&l!=='Não lançar chegada')chegada(l,r.fim);return}
@@ -299,7 +300,7 @@ const ACTIONS={
 };
 function chegada(l,when){
   let nome=l;if(l&&l.other){nome=l.other;if(!db.locais.includes(nome))db.locais.push(nome)}
-  add('Chegada: '+nome,{inicio:when||nowISO()});
+  add('Chegada: '+nome,{inicio:when||nowISO(),endAll:true});
 }
 const SINTOMAS=['Dor de cabeça','Tontura','Palpitação','Falta de ar','Dor no peito','Cansaço','Mal-estar'];
 function sintomaSheet(){

@@ -1,5 +1,5 @@
 // Troque VERSION a cada publicação: o app se atualiza sozinho ao abrir.
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const CACHE = 'holter-' + VERSION;
 const FILES = ['./', 'index.html', 'manifest.json', 'icon-192.png', 'icon-512.png'];
 

@@ -35,6 +35,7 @@
   .big.act{background:#fff6e0;outline:3px solid var(--amb)}
   .big.sint{background:#fdecea;color:var(--warn)}
   .big.wide{grid-column:1/-1;min-height:70px;flex-direction:row;gap:10px}
+  .gh{grid-column:1/-1;margin:10px 4px 0!important}
   h2{font-size:15px;color:var(--mut);margin:18px 4px 8px;text-transform:uppercase;letter-spacing:.04em}
   .last{background:var(--card);border-radius:12px;padding:4px 0;box-shadow:0 1px 3px rgba(0,0,0,.08)}
   .li{display:flex;gap:10px;padding:10px 12px;border-bottom:1px solid #eef2f3;align-items:flex-start}
@@ -155,7 +156,7 @@
 <div id="toast"><span id="tmsg"></span><span><button id="tedit">Ajustar</button><button id="tundo">Desfazer</button></span></div>
 
 <script>
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const KEY = 'holter-bwo04117';
 const START = new Date(2026,11,12,9,36);
 const RETIRADA = new Date(2026,11,13,9,0);
@@ -170,7 +171,7 @@ function seed(){
     entries:[
       {id:'s1',inicio:d(9,36),fim:null,atividade:'Início da Gravação',horario:null,sintoma:''},
       {id:'s2',inicio:d(9,43),fim:d(9,50),atividade:'Carro – passageiro (Uber)',horario:null,sintoma:''},
-      {id:'s3',inicio:d(9,50),fim:null,atividade:'Elevador – subiu (5º andar)',horario:null,sintoma:''},
+      {id:'s3',inicio:d(9,50),fim:null,atividade:'Subindo de elevador (5º andar)',horario:null,sintoma:''},
       {id:'s4',inicio:d(9,50),fim:null,atividade:'Chegada: Apartamento',horario:null,sintoma:''}
     ],
     locais:['Apartamento','Área de Lazer','Igreja','Casa de MP']
@@ -180,6 +181,16 @@ function load(){
   try{db=JSON.parse(localStorage.getItem(KEY))}catch(e){db=null}
   if(!db||!db.entries) db=seed();
   if(!db.locais) db.locais=seed().locais;
+  if(!db.estadosExtra) db.estadosExtra=[];
+  // ajustes da versão 1.1
+  for(const e of db.entries){
+    if(e.tipo==='dormir'){e.tipo='estado';e.atividade=DORMINDO}
+    if(e.tipo==='escada'){e.tipo=e.atividade.includes('desc')?'escdesc':'escsub';e.atividade=e.tipo==='escdesc'?'Descendo escadas':'Subindo escadas'}
+    if(/^Elevador – subiu/.test(e.atividade))e.atividade=e.atividade.replace(/^Elevador – subiu/,'Subindo de elevador');
+    if(/^Elevador – desceu/.test(e.atividade))e.atividade=e.atividade.replace(/^Elevador – desceu/,'Descendo de elevador');
+    if(e.atividade==='Dormiu')e.atividade=DORMINDO;
+  }
+  save();
 }
 function save(){ try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){alert('Não consegui salvar no aparelho!')} }
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
@@ -230,20 +241,61 @@ document.getElementById('tedit').onclick=()=>{document.getElementById('toast').s
 
 /* ---------- ações ---------- */
 const findRun=t=>db.entries.find(e=>e.tipo===t&&!e.fim);
+const DORMINDO='Deitado, dormindo';
+const REFEICOES={'Café da manhã':'Sentado, tomando café da manhã','Almoço':'Sentado, almoçando','Lanche':'Sentado, lanchando','Jantar':'Sentado, jantando'};
+// Posições: tocar uma nova encerra a anterior no mesmo minuto.
+const ESTADOS=[
+  ['tv','📺','Deitado, assistindo televisão'],
+  ['desc','🛋️','Deitado, descansando'],
+  ['dormir','😴',DORMINDO],
+  ['comp','💻','Sentado, trabalhando no computador'],
+  ['conv','🗣️','Sentado, conversando na área de lazer'],
+  ['comer','🍽️','Sentado, comendo…'],
+  ['coz','🍳','Na cozinha, preparando refeições'],
+  ['vaso','🚽','Sentado, no vaso'],
+  ['banho','🚿','Tomando banho'],
+  ['outro','✏️','Outra posição…'],
+];
+function endEstado(when){const r=findRun('estado');if(r)r.fim=when;return r}
+function startEstado(nome){
+  const t=nowISO(),r=findRun('estado');
+  if(r&&r.atividade===nome){snapshot();r.fim=t;save();render();toast(`${hm(t)} · Fim: ${nome}${nome===DORMINDO?' (acordou)':''}`,r.id);return}
+  snapshot();endEstado(t);
+  // começar uma posição encerra caminhada/escada que ficou aberta
+  db.entries.forEach(x=>{if(!x.fim&&['caminhada','escsub','escdesc'].includes(x.tipo))x.fim=t});
+  const e={id:uid(),inicio:t,fim:null,atividade:nome,horario:null,sintoma:'',tipo:'estado'};
+  db.entries.push(e);save();render();
+  toast(nome==='Tomando banho'?`${hm(t)} · Banho: só da cintura para baixo!`:`${hm(t)} · ${nome}`,e.id);
+}
+// Movimento (caminhada, escadas, carro) encerra a posição atual.
+function startMov(atividade,tipo){
+  const t=nowISO();snapshot();endEstado(t);
+  const e={id:uid(),inicio:t,fim:null,atividade,horario:null,sintoma:'',tipo};
+  db.entries.push(e);save();render();toast(`${hm(t)} · ${atividade}`,e.id);
+}
+async function estado(k){
+  const it=ESTADOS.find(x=>x[0]===k);let nome=it[2];
+  if(k==='comer'){const r=findRun('estado');if(r&&Object.values(REFEICOES).includes(r.atividade))return startEstado(r.atividade);
+    const c=await pick('Qual refeição?',Object.keys(REFEICOES));if(!c)return;nome=REFEICOES[c]}
+  if(k==='outro'){const c=await pick('Outra posição',db.estadosExtra,{other:true});if(!c)return;
+    nome=c.other||c;if(c.other&&!db.estadosExtra.includes(nome)){db.estadosExtra.push(nome);save()}}
+  startEstado(nome);
+}
 const ACTIONS={
-  async caminhada(){const r=findRun('caminhada');if(r)return stop(r);add('Caminhada',{tipo:'caminhada'})},
-  async escada(){const r=findRun('escada');if(r)return stop(r);const c=await pick('Escada',['Subindo','Descendo']);if(c)add('Escada – '+c.toLowerCase(),{tipo:'escada'})},
-  async elevador(){const c=await pick('Elevador',['Subiu','Desceu']);if(c)add('Elevador – '+c.toLowerCase())},
+  caminhada(){const r=findRun('caminhada');if(r)return stop(r);startMov('Caminhada','caminhada')},
+  escsub(){const r=findRun('escsub');if(r)return stop(r);startMov('Subindo escadas','escsub')},
+  escdesc(){const r=findRun('escdesc');if(r)return stop(r);startMov('Descendo escadas','escdesc')},
+  elesub(){add('Subindo de elevador')},
+  eledesc(){add('Descendo de elevador')},
   async carro(){
     const r=findRun('carro');
     if(r){stop(r);const l=await pick('Chegou onde?',[...db.locais,'Não lançar chegada'],{other:true});if(l&&l!=='Não lançar chegada')chegada(l,r.fim);return}
-    const c=await pick('Carro',['Motorista','Passageiro (Uber)','Passageiro (carona)']);if(c)add('Carro – '+c.toLowerCase(),{tipo:'carro'})
+    const c=await pick('Carro',['Motorista','Passageiro (Uber)','Passageiro (carona)']);if(c)startMov('Carro – '+c.toLowerCase(),'carro')
   },
-  async refeicao(){const c=await pick('Refeição',['Café da manhã','Almoço','Lanche','Jantar']);if(c)add(c)},
-  async dormir(){const r=findRun('dormir');if(r){snapshot();r.fim=nowISO();save();render();toast(`${hm(r.fim)} · Acordou`,r.id);return}add('Dormiu',{tipo:'dormir'})},
   async remedio(){const c=await pick('Remédio',[MED],{other:true});if(c)add('Remédio: '+(c.other||c))},
   async local(){const l=await pick('Cheguei em…',db.locais,{other:true});if(l)chegada(l)},
-  sintoma(){sintomaSheet()}
+  sintoma(){sintomaSheet()},
+  estado(){const r=findRun('estado');if(r){snapshot();r.fim=nowISO();save();render();toast(`${hm(r.fim)} · Fim: ${r.atividade}`,r.id)}}
 };
 function chegada(l,when){
   let nome=l;if(l&&l.other){nome=l.other;if(!db.locais.includes(nome))db.locais.push(nome)}
@@ -262,7 +314,7 @@ function sintomaSheet(){
   sheet.querySelector('#sc').onclick=closeSheet;
   sheet.querySelector('#sok').onclick=()=>{
     if(!sel.size){alert('Marque pelo menos um sintoma.');return}
-    closeSheet();const txt=[...sel].join(', ');const r=running().filter(e=>e.tipo!=='dormir').pop();
+    closeSheet();const txt=[...sel].join(', ');const run=running();const r=run.filter(e=>e.tipo!=='estado').pop()||run.find(e=>e.tipo==='estado');
     if(r){snapshot();const h=hm(nowISO());r.horario=r.horario?r.horario+' / '+h:h;r.sintoma=r.sintoma?r.sintoma+' / '+txt:txt;save();render();toast(`${h} · ${txt} (em ${r.atividade})`,r.id)}
     else add('Sintoma',{horario:hm(nowISO()),sintoma:txt});
   };
@@ -293,21 +345,28 @@ function edit(id){
 }
 
 /* ---------- render ---------- */
-const BTN=[
- ['caminhada','🚶','Caminhada','caminhada'],['escada','🪜','Escada','escada'],
- ['elevador','🛗','Elevador'],['carro','🚗','Carro','carro'],
- ['refeicao','🍽️','Refeição'],['dormir','😴','Dormir','dormir'],
- ['remedio','💊','Remédio'],['local','📍','Cheguei em…'],
+const MOV=[
+ ['caminhada','🚶','Caminhada','caminhada'],['carro','🚗','Carro','carro'],
+ ['escsub','⬆️🪜','Subindo escadas','escsub'],['escdesc','⬇️🪜','Descendo escadas','escdesc'],
+ ['elesub','⬆️🛗','Subindo de elevador'],['eledesc','⬇️🛗','Descendo de elevador'],
+ ['local','📍','Cheguei em…'],['remedio','💊','Remédio'],
 ];
 function render(){
-  const g=document.getElementById('grid');
-  g.innerHTML=BTN.map(([k,e,l,t])=>{
-    const r=t&&findRun(t);let lab=l;
-    if(r) lab = t==='dormir'?'Acordei':'Parar '+l.toLowerCase();
-    const em = r&&t==='dormir'?'☀️':e;
-    return `<button class="big${r?' act':''}" data-a="${k}"><span class="e">${em}</span>${lab}</button>`}).join('')
-    +`<button class="big sint wide" data-a="sintoma"><span class="e">⚠️</span>Estou sentindo algo</button>`;
-  g.querySelectorAll('.big').forEach(b=>b.onclick=()=>ACTIONS[b.dataset.a]());
+  const est=findRun('estado');
+  const btnE=([k,e,l])=>{
+    let on=est&&(est.atividade===l||(k==='comer'&&Object.values(REFEICOES).includes(est.atividade))||(k==='outro'&&db.estadosExtra.includes(est.atividade)));
+    let lab=l,em=e;
+    if(on&&k==='dormir'){lab='Acordei';em='☀️'}
+    else if(on&&(k==='comer'||k==='outro'))lab=est.atividade;
+    return `<button class="big${on?' act':''}" data-e="${k}"><span class="e">${em}</span>${lab}</button>`};
+  const btnM=([k,e,l,t])=>{const r=t&&findRun(t);
+    return `<button class="big${r?' act':''}" data-a="${k}"><span class="e">${e}</span>${r?'Parar: '+l.toLowerCase():l}</button>`};
+  document.getElementById('grid').innerHTML=
+    `<button class="big sint wide" data-a="sintoma"><span class="e">⚠️</span>Estou sentindo algo</button>`
+    +`<h2 class="gh">Agora estou…</h2>`+ESTADOS.map(btnE).join('')
+    +`<h2 class="gh">Movimento e remédio</h2>`+MOV.map(btnM).join('');
+  document.querySelectorAll('#grid [data-a]').forEach(b=>b.onclick=()=>ACTIONS[b.dataset.a]());
+  document.querySelectorAll('#grid [data-e]').forEach(b=>b.onclick=()=>estado(b.dataset.e));
 
   // remédio
   const today=new Date();today.setHours(0,0,0,0);
@@ -317,7 +376,7 @@ function render(){
   else{m.className='med pend';const late=new Date().getHours()>=MED_HORA;m.textContent=late?`💊 Benicar (07:00): ainda não anotado hoje`:`💊 Benicar: próxima dose hoje às 07:00`}
 
   // em andamento
-  document.getElementById('running').innerHTML=running().map(e=>`<div class="run"><div>${e.tipo==='dormir'?'😴 Dormindo':'⏱️ '+esc(e.atividade)}<small>desde ${hm(e.inicio)}</small></div><button data-stop="${e.id}">${e.tipo==='dormir'?'Acordei':'Parar'}</button></div>`).join('');
+  document.getElementById('running').innerHTML=running().map(e=>{const d=e.atividade===DORMINDO;return `<div class="run"><div>${d?'😴 Dormindo':'⏱️ '+esc(e.atividade)}<small>desde ${hm(e.inicio)}</small></div><button data-stop="${e.id}">${d?'Acordei':'Parar'}</button></div>`}).join('');
   document.querySelectorAll('[data-stop]').forEach(b=>b.onclick=()=>{const e=db.entries.find(x=>x.id===b.dataset.stop);ACTIONS[e.tipo]()});
 
   // últimas

@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e7c86">
+<title>Diário Holter</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  :root{--pri:#0e7c86;--pri2:#0a5f67;--bg:#f3f6f7;--card:#fff;--txt:#1d2a2e;--mut:#64757a;--warn:#c0392b;--ok:#2e8b57;--amb:#d68910}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:17px}
+  header{background:var(--pri);color:#fff;padding:12px 16px calc(10px) ;padding-top:calc(12px + env(safe-area-inset-top));position:sticky;top:0;z-index:5}
+  header h1{margin:0;font-size:19px}
+  header .sub{font-size:13px;opacity:.9;margin-top:2px}
+  .count{margin-top:6px;font-size:14px;background:rgba(255,255,255,.15);border-radius:8px;padding:6px 10px}
+  nav{display:flex;background:var(--pri2)}
+  nav button{flex:1;background:none;border:0;color:#cfe;padding:11px 4px;font-size:15px;font-weight:600;border-bottom:3px solid transparent}
+  nav button.on{color:#fff;border-bottom-color:#fff}
+  main{padding:12px 12px 120px;max-width:720px;margin:0 auto}
+  .sec{display:none}.sec.on{display:block}
+  .status{background:var(--card);border-radius:14px;padding:12px;margin-bottom:12px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+  .med{font-size:15px;display:flex;align-items:center;gap:8px}
+  .med.pend{color:var(--amb);font-weight:600}.med.ok{color:var(--ok)}
+  .running{margin-top:10px;display:flex;flex-direction:column;gap:8px}
+  .run{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#fff6e0;border:2px solid var(--amb);border-radius:12px;padding:10px 12px;font-weight:600}
+  .run small{display:block;font-weight:400;color:var(--mut)}
+  .run button{background:var(--warn);color:#fff;border:0;border-radius:10px;padding:12px 16px;font-size:16px;font-weight:700}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .big{background:var(--card);border:0;border-radius:16px;padding:16px 8px;min-height:92px;font-size:17px;font-weight:600;color:var(--txt);box-shadow:0 1px 3px rgba(0,0,0,.1);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+  .big .e{font-size:32px;line-height:1}
+  .big:active{transform:scale(.97);background:#e8f4f5}
+  .big.act{background:#fff6e0;outline:3px solid var(--amb)}
+  .big.sint{background:#fdecea;color:var(--warn)}
+  .big.wide{grid-column:1/-1;min-height:70px;flex-direction:row;gap:10px}
+  h2{font-size:15px;color:var(--mut);margin:18px 4px 8px;text-transform:uppercase;letter-spacing:.04em}
+  .last{background:var(--card);border-radius:12px;padding:4px 0;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+  .li{display:flex;gap:10px;padding:10px 12px;border-bottom:1px solid #eef2f3;align-items:flex-start}
+  .li:last-child{border-bottom:0}
+  .li .t{font-variant-numeric:tabular-nums;font-weight:700;min-width:96px;color:var(--pri2)}
+  .li .s{color:var(--warn);font-size:14px}
+  .hint{font-size:13px;color:var(--mut);margin:6px 4px}
+  table{width:100%;border-collapse:collapse;background:#fff;font-size:14px}
+  th{background:#8a9396;color:#fff;padding:6px 4px;font-weight:600}
+  td{border:1px solid #c9d1d3;padding:6px 4px;vertical-align:top}
+  td.n{text-align:center;color:var(--mut);width:28px}
+  td.h{font-variant-numeric:tabular-nums;white-space:nowrap;width:52px;text-align:center}
+  tr.day td{background:#e8f4f5;font-weight:700;color:var(--pri2)}
+  tbody tr:not(.day){cursor:pointer}
+  .actions{display:flex;gap:10px;margin:12px 0}
+  .btn{flex:1;border:0;border-radius:12px;padding:14px;font-size:16px;font-weight:700;background:var(--pri);color:#fff}
+  .btn.sec2{background:#dfe8ea;color:var(--txt)}
+  .btn.del{background:var(--warn)}
+  .ori{background:#fff;border-radius:14px;padding:6px 16px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+  .ori h3{font-size:15px;color:var(--pri2);margin:14px 0 6px}
+  .ori ul{margin:0 0 6px;padding-left:20px}.ori li{margin:4px 0}
+  .ori .alert{color:var(--warn);font-weight:700}
+  a.call{display:block;text-align:center;text-decoration:none;margin:14px 0}
+  /* sheet */
+  #ov{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;z-index:20}
+  #sheet{position:fixed;left:0;right:0;bottom:0;background:#fff;border-radius:18px 18px 0 0;padding:16px 14px calc(16px + env(safe-area-inset-bottom));max-height:88vh;overflow:auto;transform:translateY(100%);transition:transform .2s;z-index:21;max-width:720px;margin:0 auto}
+  #sheet.on{transform:none}
+  #sheet:not(.on){visibility:hidden}
+  #sheet h3{margin:0 0 12px;font-size:19px}
+  .opts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .opt{border:2px solid #d5dfe1;background:#fff;border-radius:12px;padding:14px 8px;font-size:16px;font-weight:600;color:var(--txt);min-height:56px}
+  .opt.sel{border-color:var(--warn);background:#fdecea;color:var(--warn)}
+  .opt.full{grid-column:1/-1}
+  .fld{margin:10px 0}.fld label{display:block;font-size:13px;color:var(--mut);margin-bottom:4px}
+  .fld input{width:100%;font-size:17px;padding:10px;border:2px solid #d5dfe1;border-radius:10px;background:#fff;color:var(--txt)}
+  #toast{position:fixed;left:12px;right:12px;bottom:calc(16px + env(safe-area-inset-bottom));background:#1d2a2e;color:#fff;border-radius:12px;padding:12px 14px;display:none;align-items:center;justify-content:space-between;gap:10px;z-index:15;max-width:696px;margin:0 auto;font-size:15px}
+  #toast button{background:none;border:0;color:#7fe0e8;font-weight:700;font-size:15px;padding:6px}
+  footer{text-align:center;font-size:12px;color:var(--mut);margin-top:24px}
+  @media print{
+    header,nav,.actions,.hint,footer,#toast,#sec-anotar,#sec-ori{display:none!important}
+    #sec-diario{display:block!important}
+    main{padding:0}
+    .printhead{display:block!important}
+    body{background:#fff;font-size:12px}
+  }
+  .printhead{display:none;margin-bottom:8px;font-size:13px}
+</style>
+</head>
+<body>
+<header>
+  <h1>❤️ Diário do Holter</h1>
+  <div class="sub">Antonio Alfredo Pires Oliveira · BWO-04117</div>
+  <div class="count" id="count"></div>
+</header>
+<nav>
+  <button data-tab="anotar" class="on">Anotar</button>
+  <button data-tab="diario">Diário</button>
+  <button data-tab="ori">Orientações</button>
+</nav>
+<main>
+  <section id="sec-anotar" class="sec on">
+    <div class="status">
+      <div id="med" class="med"></div>
+      <div id="running" class="running"></div>
+    </div>
+    <div class="grid" id="grid"></div>
+    <h2>Últimas anotações</h2>
+    <div class="last" id="last"></div>
+    <p class="hint">Toque numa anotação para corrigir horário ou apagar.</p>
+  </section>
+
+  <section id="sec-diario" class="sec">
+    <div class="printhead"><b>DOM – Medicina Diagnóstica · Diário de Paciente</b><br>Paciente: ANTONIO ALFREDO PIRES OLIVEIRA · Código BWO-04117 · Início: sábado, 12/12/2026</div>
+    <div class="actions">
+      <button class="btn" id="share">📤 Compartilhar</button>
+      <button class="btn sec2" id="print">🖨️ Imprimir / PDF</button>
+    </div>
+    <table>
+      <thead><tr><th></th><th>Início</th><th>Fim</th><th>Atividade</th><th>Horário</th><th>Sintoma</th></tr></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+    <p class="hint">Toque numa linha para corrigir.</p>
+  </section>
+
+  <section id="sec-ori" class="sec">
+    <div class="ori">
+      <h3>Datas</h3>
+      <ul>
+        <li>Início da gravação: <b>sáb 12/12 às 09:36</b></li>
+        <li>Retirada do aparelho: <b>dom 13/12 às 09:00</b></li>
+        <li>Entrega do resultado: <b>seg 14/12 às 07:00</b></li>
+      </ul>
+      <h3>Anotar no diário</h3>
+      <ul>
+        <li>Caminhada com mais de 5 min</li>
+        <li>Principais refeições (almoço, janta e lanche)</li>
+        <li>Subir e descer escadas</li>
+        <li>Hora que for dormir e hora que acordou</li>
+        <li>Nome das medicações</li>
+      </ul>
+      <h3>Sintomas como</h3>
+      <ul><li>Dor de cabeça, tontura, palpitações etc.</li></ul>
+      <h3>Observações</h3>
+      <ul>
+        <li class="alert">Evitar exercícios físicos durante o exame</li>
+        <li class="alert">Não tomar banho (exceto da cintura para baixo)</li>
+        <li>Levar este diário na retirada</li>
+      </ul>
+      <a class="btn call" href="tel:+559821072700">📞 Ligar para a clínica · (98) 2107-2700</a>
+      <p class="hint">Rua Lotus nº 05, Qd 01, Lote 05 – Jardim Renascença</p>
+    </div>
+  </section>
+  <footer id="ver"></footer>
+</main>
+
+<div id="ov"></div>
+<div id="sheet"></div>
+<div id="toast"><span id="tmsg"></span><span><button id="tedit">Ajustar</button><button id="tundo">Desfazer</button></span></div>
+
+<script>
+const VERSION = '1.0.0';
+const KEY = 'holter-bwo04117';
+const START = new Date(2026,11,12,9,36);
+const RETIRADA = new Date(2026,11,13,9,0);
+const MED = 'Benicar Triplo 20mg';
+const MED_HORA = 7;
+
+/* ---------- dados ---------- */
+let db;
+function seed(){
+  const d=(h,m)=>new Date(2026,11,12,h,m).toISOString();
+  return {
+    entries:[
+      {id:'s1',inicio:d(9,36),fim:null,atividade:'Início da Gravação',horario:null,sintoma:''},
+      {id:'s2',inicio:d(9,43),fim:d(9,50),atividade:'Carro – passageiro (Uber)',horario:null,sintoma:''},
+      {id:'s3',inicio:d(9,50),fim:null,atividade:'Elevador – subiu (5º andar)',horario:null,sintoma:''},
+      {id:'s4',inicio:d(9,50),fim:null,atividade:'Chegada: Apartamento',horario:null,sintoma:''}
+    ],
+    locais:['Apartamento','Área de Lazer','Igreja','Casa de MP']
+  };
+}
+function load(){
+  try{db=JSON.parse(localStorage.getItem(KEY))}catch(e){db=null}
+  if(!db||!db.entries) db=seed();
+  if(!db.locais) db.locais=seed().locais;
+}
+function save(){ try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){alert('Não consegui salvar no aparelho!')} }
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const nowISO=()=>new Date().toISOString();
+const hm=iso=>{if(!iso)return'';const d=new Date(iso);return d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})};
+const dm=iso=>{const d=new Date(iso);return d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})};
+const wd=iso=>new Date(iso).toLocaleDateString('pt-BR',{weekday:'short',day:'2-digit',month:'2-digit'});
+const sorted=()=>[...db.entries].sort((a,b)=>a.inicio.localeCompare(b.inicio));
+const running=()=>db.entries.filter(e=>e.tipo&&!e.fim);
+
+let lastSnapshot=null,lastId=null;
+function snapshot(){lastSnapshot=JSON.stringify(db)}
+function add(atividade,opts={}){
+  snapshot();
+  const e={id:uid(),inicio:opts.inicio||nowISO(),fim:opts.fim||null,atividade,horario:opts.horario||null,sintoma:opts.sintoma||'',tipo:opts.tipo||null};
+  db.entries.push(e);save();render();toast(`${hm(e.inicio)} · ${atividade}`,e.id);return e;
+}
+function stop(e){
+  snapshot();e.fim=nowISO();save();render();toast(`${hm(e.fim)} · Fim: ${e.atividade}`,e.id);
+}
+
+/* ---------- UI: sheet ---------- */
+const ov=document.getElementById('ov'),sheet=document.getElementById('sheet');
+function openSheet(html){sheet.innerHTML=html;ov.style.display='block';requestAnimationFrame(()=>sheet.classList.add('on'))}
+function closeSheet(){sheet.classList.remove('on');ov.style.display='none'}
+ov.onclick=closeSheet;
+function pick(title,options,{other=false}={}){
+  return new Promise(res=>{
+    openSheet(`<h3>${title}</h3><div class="opts">${options.map((o,i)=>`<button class="opt" data-i="${i}">${o}</button>`).join('')}
+      ${other?'<button class="opt" data-o="1">✏️ Outro</button>':''}
+      <button class="opt full" data-c="1" style="color:var(--mut)">Cancelar</button></div>`);
+    sheet.querySelectorAll('.opt').forEach(b=>b.onclick=()=>{
+      if(b.dataset.c){closeSheet();return res(null)}
+      if(b.dataset.o){const t=prompt('Digite:');closeSheet();return res(t&&t.trim()?{other:t.trim()}:null)}
+      closeSheet();res(options[+b.dataset.i]);
+    });
+  });
+}
+
+/* ---------- toast ---------- */
+let tt;
+function toast(msg,id){
+  lastId=id;const t=document.getElementById('toast');document.getElementById('tmsg').textContent='✔ '+msg;
+  t.style.display='flex';clearTimeout(tt);tt=setTimeout(()=>t.style.display='none',6000);
+}
+document.getElementById('tundo').onclick=()=>{if(lastSnapshot){db=JSON.parse(lastSnapshot);lastSnapshot=null;save();render()}document.getElementById('toast').style.display='none'};
+document.getElementById('tedit').onclick=()=>{document.getElementById('toast').style.display='none';if(lastId)edit(lastId)};
+
+/* ---------- ações ---------- */
+const findRun=t=>db.entries.find(e=>e.tipo===t&&!e.fim);
+const ACTIONS={
+  async caminhada(){const r=findRun('caminhada');if(r)return stop(r);add('Caminhada',{tipo:'caminhada'})},
+  async escada(){const r=findRun('escada');if(r)return stop(r);const c=await pick('Escada',['Subindo','Descendo']);if(c)add('Escada – '+c.toLowerCase(),{tipo:'escada'})},
+  async elevador(){const c=await pick('Elevador',['Subiu','Desceu']);if(c)add('Elevador – '+c.toLowerCase())},
+  async carro(){
+    const r=findRun('carro');
+    if(r){stop(r);const l=await pick('Chegou onde?',[...db.locais,'Não lançar chegada'],{other:true});if(l&&l!=='Não lançar chegada')chegada(l,r.fim);return}
+    const c=await pick('Carro',['Motorista','Passageiro (Uber)','Passageiro (carona)']);if(c)add('Carro – '+c.toLowerCase(),{tipo:'carro'})
+  },
+  async refeicao(){const c=await pick('Refeição',['Café da manhã','Almoço','Lanche','Jantar']);if(c)add(c)},
+  async dormir(){const r=findRun('dormir');if(r){snapshot();r.fim=nowISO();save();render();toast(`${hm(r.fim)} · Acordou`,r.id);return}add('Dormiu',{tipo:'dormir'})},
+  async remedio(){const c=await pick('Remédio',[MED],{other:true});if(c)add('Remédio: '+(c.other||c))},
+  async local(){const l=await pick('Cheguei em…',db.locais,{other:true});if(l)chegada(l)},
+  sintoma(){sintomaSheet()}
+};
+function chegada(l,when){
+  let nome=l;if(l&&l.other){nome=l.other;if(!db.locais.includes(nome))db.locais.push(nome)}
+  add('Chegada: '+nome,{inicio:when||nowISO()});
+}
+const SINTOMAS=['Dor de cabeça','Tontura','Palpitação','Falta de ar','Dor no peito','Cansaço','Mal-estar'];
+function sintomaSheet(){
+  const sel=new Set();
+  openSheet(`<h3>⚠️ O que está sentindo?</h3><div class="opts">${SINTOMAS.map(s=>`<button class="opt" data-s="${s}">${s}</button>`).join('')}
+    <button class="opt" data-o="1">✏️ Outro</button></div>
+    <div class="actions"><button class="btn sec2" id="sc">Cancelar</button><button class="btn del" id="sok">Anotar agora</button></div>`);
+  sheet.querySelectorAll('.opt').forEach(b=>b.onclick=()=>{
+    if(b.dataset.o){const t=prompt('Qual sintoma?');if(t&&t.trim()){sel.add(t.trim());b.textContent='✏️ '+t.trim();b.classList.add('sel')}return}
+    const s=b.dataset.s;if(sel.has(s)){sel.delete(s);b.classList.remove('sel')}else{sel.add(s);b.classList.add('sel')}
+  });
+  sheet.querySelector('#sc').onclick=closeSheet;
+  sheet.querySelector('#sok').onclick=()=>{
+    if(!sel.size){alert('Marque pelo menos um sintoma.');return}
+    closeSheet();const txt=[...sel].join(', ');const r=running().filter(e=>e.tipo!=='dormir').pop();
+    if(r){snapshot();const h=hm(nowISO());r.horario=r.horario?r.horario+' / '+h:h;r.sintoma=r.sintoma?r.sintoma+' / '+txt:txt;save();render();toast(`${h} · ${txt} (em ${r.atividade})`,r.id)}
+    else add('Sintoma',{horario:hm(nowISO()),sintoma:txt});
+  };
+}
+
+/* ---------- editar ---------- */
+const toLocalInput=iso=>{if(!iso)return'';const d=new Date(iso);const p=n=>String(n).padStart(2,'0');return`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`};
+const esc=s=>String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function edit(id){
+  const e=db.entries.find(x=>x.id===id);if(!e)return;
+  openSheet(`<h3>Corrigir anotação</h3>
+   <div class="fld"><label>Atividade</label><input id="ea" value="${esc(e.atividade)}"></div>
+   <div class="fld"><label>Início</label><input id="ei" type="datetime-local" value="${toLocalInput(e.inicio)}"></div>
+   <div class="fld"><label>Fim (se tiver)</label><input id="ef" type="datetime-local" value="${toLocalInput(e.fim)}"></div>
+   <div class="fld"><label>Horário do sintoma</label><input id="eh" value="${esc(e.horario)}" placeholder="ex: 14:20"></div>
+   <div class="fld"><label>Sintoma</label><input id="es" value="${esc(e.sintoma)}"></div>
+   <div class="actions"><button class="btn del" id="edel">Apagar</button><button class="btn sec2" id="ec">Cancelar</button><button class="btn" id="eok">Salvar</button></div>`);
+  sheet.querySelector('#ec').onclick=closeSheet;
+  sheet.querySelector('#edel').onclick=()=>{if(confirm('Apagar esta anotação?')){snapshot();db.entries=db.entries.filter(x=>x.id!==id);save();closeSheet();render();toast('Anotação apagada',null)}};
+  sheet.querySelector('#eok').onclick=()=>{
+    snapshot();const v=s=>sheet.querySelector(s).value;
+    e.atividade=v('#ea').trim()||e.atividade;
+    if(v('#ei'))e.inicio=new Date(v('#ei')).toISOString();
+    e.fim=v('#ef')?new Date(v('#ef')).toISOString():(e.tipo?null:null);
+    e.horario=v('#eh').trim()||null;e.sintoma=v('#es').trim();
+    save();closeSheet();render();
+  };
+}
+
+/* ---------- render ---------- */
+const BTN=[
+ ['caminhada','🚶','Caminhada','caminhada'],['escada','🪜','Escada','escada'],
+ ['elevador','🛗','Elevador'],['carro','🚗','Carro','carro'],
+ ['refeicao','🍽️','Refeição'],['dormir','😴','Dormir','dormir'],
+ ['remedio','💊','Remédio'],['local','📍','Cheguei em…'],
+];
+function render(){
+  const g=document.getElementById('grid');
+  g.innerHTML=BTN.map(([k,e,l,t])=>{
+    const r=t&&findRun(t);let lab=l;
+    if(r) lab = t==='dormir'?'Acordei':'Parar '+l.toLowerCase();
+    const em = r&&t==='dormir'?'☀️':e;
+    return `<button class="big${r?' act':''}" data-a="${k}"><span class="e">${em}</span>${lab}</button>`}).join('')
+    +`<button class="big sint wide" data-a="sintoma"><span class="e">⚠️</span>Estou sentindo algo</button>`;
+  g.querySelectorAll('.big').forEach(b=>b.onclick=()=>ACTIONS[b.dataset.a]());
+
+  // remédio
+  const today=new Date();today.setHours(0,0,0,0);
+  const tomado=db.entries.filter(e=>e.atividade.includes('Benicar')&&new Date(e.inicio)>=today).pop();
+  const m=document.getElementById('med');
+  if(tomado){m.className='med ok';m.textContent=`💊 Benicar: tomado hoje às ${hm(tomado.inicio)} ✔`}
+  else{m.className='med pend';const late=new Date().getHours()>=MED_HORA;m.textContent=late?`💊 Benicar (07:00): ainda não anotado hoje`:`💊 Benicar: próxima dose hoje às 07:00`}
+
+  // em andamento
+  document.getElementById('running').innerHTML=running().map(e=>`<div class="run"><div>${e.tipo==='dormir'?'😴 Dormindo':'⏱️ '+esc(e.atividade)}<small>desde ${hm(e.inicio)}</small></div><button data-stop="${e.id}">${e.tipo==='dormir'?'Acordei':'Parar'}</button></div>`).join('');
+  document.querySelectorAll('[data-stop]').forEach(b=>b.onclick=()=>{const e=db.entries.find(x=>x.id===b.dataset.stop);ACTIONS[e.tipo]()});
+
+  // últimas
+  const s=sorted();
+  document.getElementById('last').innerHTML=s.slice(-6).reverse().map(e=>`<div class="li" data-id="${e.id}"><div class="t">${hm(e.inicio)}${e.fim?'–'+hm(e.fim):''}</div><div>${esc(e.atividade)}${e.sintoma?`<div class="s">⚠️ ${e.horario?esc(e.horario)+' · ':''}${esc(e.sintoma)}</div>`:''}</div></div>`).join('');
+  document.querySelectorAll('.li').forEach(r=>r.onclick=()=>edit(r.dataset.id));
+
+  // tabela
+  let day='',n=0,rows='';
+  for(const e of s){
+    const d=dm(e.inicio);if(d!==day){day=d;rows+=`<tr class="day"><td colspan="6">${wd(e.inicio)}</td></tr>`}
+    n++;rows+=`<tr data-id="${e.id}"><td class="n">${n}</td><td class="h">${hm(e.inicio)}</td><td class="h">${e.fim?hm(e.fim):(e.tipo?'…':'')}</td><td>${esc(e.atividade)}</td><td class="h">${esc(e.horario)}</td><td>${esc(e.sintoma)}</td></tr>`;
+  }
+  document.getElementById('tbody').innerHTML=rows;
+  document.querySelectorAll('#tbody tr[data-id]').forEach(r=>r.onclick=()=>edit(r.dataset.id));
+  countdown();
+}
+function countdown(){
+  const ms=RETIRADA-new Date();const c=document.getElementById('count');
+  if(ms<=0){c.textContent='📦 Hora de devolver o aparelho na clínica (13/12 às 09:00). Leve o diário!';return}
+  const h=Math.floor(ms/36e5),m=Math.floor(ms%36e5/6e4);
+  c.textContent=`⏳ Faltam ${h}h${String(m).padStart(2,'0')} para a retirada (dom 13/12 às 09:00)`;
+}
+setInterval(render,30000);
+
+/* ---------- abas ---------- */
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('.sec').forEach(s=>s.classList.toggle('on',s.id==='sec-'+b.dataset.tab));
+  window.scrollTo(0,0);
+});
+
+/* ---------- compartilhar ---------- */
+function texto(){
+  let out='DIÁRIO DO HOLTER – BWO-04117\nANTONIO ALFREDO PIRES OLIVEIRA\n',day='',n=0;
+  for(const e of sorted()){
+    const d=dm(e.inicio);if(d!==day){day=d;out+=`\n📅 ${wd(e.inicio)}\n`}
+    n++;out+=`${n}. ${hm(e.inicio)}${e.fim?'–'+hm(e.fim):''}  ${e.atividade}${e.sintoma?`  ⚠️ ${e.horario?e.horario+' ':''}${e.sintoma}`:''}\n`;
+  }
+  return out;
+}
+document.getElementById('share').onclick=async()=>{
+  const t=texto();
+  if(navigator.share){try{await navigator.share({title:'Diário do Holter',text:t});return}catch(e){if(e.name==='AbortError')return}}
+  try{await navigator.clipboard.writeText(t);alert('Texto copiado. Cole no WhatsApp.')}catch(e){prompt('Copie o texto:',t)}
+};
+document.getElementById('print').onclick=()=>window.print();
+
+/* ---------- atualização automática ---------- */
+document.getElementById('ver').textContent='versão '+VERSION;
+if('serviceWorker' in navigator){
+  let reloading=false;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(reloading)return;reloading=true;location.reload()});
+  navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{
+    const check=()=>reg.update().catch(()=>{});
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});
+    setInterval(check,5*60*1000);
+  });
+}
+
+load();render();
+</script>
+</body>
+</html>
